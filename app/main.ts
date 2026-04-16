@@ -3,6 +3,7 @@ import OpenAI from "openai";
 async function main() {
   const [, , flag, prompt] = process.argv;
   const apiKey = process.env.OPENROUTER_API_KEY;
+  const model = process.env.LOCAL_MODEL ?? "anthropic/claude-haiku-4.5";
   const baseURL =
     process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1";
 
@@ -19,7 +20,7 @@ async function main() {
   });
 
   const response = await client.chat.completions.create({
-    model: "anthropic/claude-haiku-4.5",
+    model: model,
     messages: [{ role: "user", content: prompt }],
   });
 

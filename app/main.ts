@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import Bun from "bun";
 
 async function main() {
   const [, , flag, prompt] = process.argv;
@@ -35,7 +36,7 @@ async function main() {
         "required": ["file_path"]
       }
     }
-  }]
+  }];
 
   const response = await client.chat.completions.create({
     model: model,
@@ -47,7 +48,36 @@ async function main() {
     throw new Error("no choices in response");
   }
 
-  console.log(response.choices[0].message.content);
+  if (response.choices[0].message.tool_calls) {
+    for (const tool_call of response.choices[0].message.tool_calls) {
+      const f = tool_call as OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall
+      switch (f.function.name) {
+        case "Read":
+          await handleRead(f.function.arguments)
+          break;
+        default:
+          console.error(`unknown function: ${f.function.name}`);
+      }
+    }
+  } else {
+    console.log(response.choices[0].message.content);
+  }
+}
+
+interface ReadArgs {
+  file_path: string
+}
+
+async function handleRead(argStr: string) {
+  try {
+    const args = JSON.parse(argStr) as ReadArgs;
+    const file = Bun.file(args.file_path);
+    const content = await file.text();
+    console.log(content);
+  } catch (e) {
+    console.error(`handleRead: ${e}`)
+  }
 }
 
 main();
+

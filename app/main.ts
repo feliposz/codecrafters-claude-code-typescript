@@ -42,29 +42,49 @@ const availableTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [{
 }];
 
 async function agentLoop(client: OpenAI, model: string, prompt: string) {
-  const response = await client.chat.completions.create({
-    model: model,
-    messages: [{ role: "user", content: prompt }],
-    tools: availableTools,
-  });
+  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+    { role: "user", content: prompt }
+  ];
 
-  if (!response.choices || response.choices.length === 0) {
-    throw new Error("no choices in response");
-  }
+  while (true) {
+    const response = await client.chat.completions.create({
+      model: model,
+      messages: messages,
+      tools: availableTools,
+    });
 
-  if (response.choices[0].message.tool_calls) {
-    for (const tool_call of response.choices[0].message.tool_calls) {
-      const f = tool_call as OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall
-      switch (f.function.name) {
-        case "Read":
-          await handleRead(f.function.arguments)
-          break;
-        default:
-          console.error(`unknown function: ${f.function.name}`);
-      }
+    if (!response.choices || response.choices.length === 0) {
+      throw new Error("no choices in response");
     }
-  } else {
-    console.log(response.choices[0].message.content);
+
+    messages.push(response.choices[0].message)
+
+    if (response.choices[0].message.tool_calls) {
+      for (const tool_call of response.choices[0].message.tool_calls) {
+        const f = tool_call as OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall
+        let content = null;
+        switch (f.function.name) {
+          case "Read":
+            content = await handleRead(f.function.arguments)
+            break;
+          default:
+            console.error(`unknown function: ${f.function.name}`);
+        }
+        if (content) {
+          messages.push({
+            "role": "tool",
+            "tool_call_id": f.id,
+            "content": content
+          });
+        }
+      }
+    } else {
+      console.log(response.choices[0].message.content);
+    }
+
+    if (response.choices[0].finish_reason === "stop") {
+      break;
+    }
   }
 }
 
@@ -72,14 +92,15 @@ interface ReadArgs {
   file_path: string
 }
 
-async function handleRead(argStr: string) {
+async function handleRead(argStr: string): Promise<string> {
   try {
     const args = JSON.parse(argStr) as ReadArgs;
     const file = Bun.file(args.file_path);
     const content = await file.text();
-    console.log(content);
+    return content;
   } catch (e) {
     console.error(`handleRead: ${e}`)
+    return "error reading file";
   }
 }
 

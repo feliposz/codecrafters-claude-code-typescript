@@ -178,8 +178,8 @@ async function handleBash(argStr: string): Promise<string> {
       stdout: "pipe",
       stderr: "pipe",
     });
-    const output = await proc.stdout.text();
-    const errorOutput = await proc.stderr.text();
+    const output = await new Response(proc.stdout).text();
+    const errorOutput = await new Response(proc.stderr).text();
     return output + errorOutput;
   } catch (e) {
     console.error(`handleBash: ${e}`)

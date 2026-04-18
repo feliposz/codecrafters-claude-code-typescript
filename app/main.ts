@@ -23,23 +23,46 @@ async function main() {
   await agentLoop(client, model, prompt);
 }
 
-const availableTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [{
-  "type": "function",
-  "function": {
-    "name": "Read",
-    "description": "Read and return the contents of a file",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "file_path": {
-          "type": "string",
-          "description": "The path to the file to read"
-        }
-      },
-      "required": ["file_path"]
+const availableTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
+  {
+    "type": "function",
+    "function": {
+      "name": "Read",
+      "description": "Read and return the contents of a file",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "The path to the file to read"
+          }
+        },
+        "required": ["file_path"]
+      }
     }
-  }
-}];
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "Write",
+      "description": "Write content to a file",
+      "parameters": {
+        "type": "object",
+        "required": ["file_path", "content"],
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "The path of the file to write to"
+          },
+          "content": {
+            "type": "string",
+            "description": "The content to write to the file"
+          }
+        }
+      }
+    }
+  },
+];
 
 async function agentLoop(client: OpenAI, model: string, prompt: string) {
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -67,6 +90,9 @@ async function agentLoop(client: OpenAI, model: string, prompt: string) {
           case "Read":
             content = await handleRead(f.function.arguments)
             break;
+          case "Write":
+            content = await handleWrite(f.function.arguments)
+            break;
           default:
             console.error(`unknown function: ${f.function.name}`);
         }
@@ -89,7 +115,12 @@ async function agentLoop(client: OpenAI, model: string, prompt: string) {
 }
 
 interface ReadArgs {
-  file_path: string
+  file_path: string;
+}
+
+interface WriteArgs {
+  file_path: string;
+  content: string;
 }
 
 async function handleRead(argStr: string): Promise<string> {
@@ -101,6 +132,18 @@ async function handleRead(argStr: string): Promise<string> {
   } catch (e) {
     console.error(`handleRead: ${e}`)
     return "error reading file";
+  }
+}
+
+async function handleWrite(argStr: string): Promise<string> {
+  try {
+    const args = JSON.parse(argStr) as WriteArgs;
+    const file = Bun.file(args.file_path);
+    await Bun.write(file, args.content, { mode: 0o644, createPath: true });
+    return args.content;
+  } catch (e) {
+    console.error(`handleWrite: ${e}`)
+    return "error writing file";
   }
 }
 

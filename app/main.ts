@@ -62,6 +62,23 @@ const availableTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
       }
     }
   },
+  {
+    "type": "function",
+    "function": {
+      "name": "Bash",
+      "description": "Execute a shell command",
+      "parameters": {
+        "type": "object",
+        "required": ["command"],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The command to execute"
+          }
+        }
+      }
+    }
+  },
 ];
 
 async function agentLoop(client: OpenAI, model: string, prompt: string) {
@@ -93,16 +110,18 @@ async function agentLoop(client: OpenAI, model: string, prompt: string) {
           case "Write":
             content = await handleWrite(f.function.arguments)
             break;
+          case "Bash":
+            content = await handleBash(f.function.arguments)
+            break;
           default:
             console.error(`unknown function: ${f.function.name}`);
         }
-        if (content) {
-          messages.push({
-            "role": "tool",
-            "tool_call_id": f.id,
-            "content": content
-          });
-        }
+        const toolMessage: OpenAI.Chat.Completions.ChatCompletionToolMessageParam = {
+          "role": "tool",
+          "tool_call_id": f.id,
+          "content": content ?? ""
+        };
+        messages.push(toolMessage);
       }
     } else {
       console.log(response.choices[0].message.content);
@@ -121,6 +140,10 @@ interface ReadArgs {
 interface WriteArgs {
   file_path: string;
   content: string;
+}
+
+interface BashArgs {
+  command: string;
 }
 
 async function handleRead(argStr: string): Promise<string> {
@@ -146,6 +169,25 @@ async function handleWrite(argStr: string): Promise<string> {
     return "error writing file";
   }
 }
+
+async function handleBash(argStr: string): Promise<string> {
+  try {
+    const args = JSON.parse(argStr) as BashArgs;
+    const proc = Bun.spawn({
+      cmd: ['sh', '-c', args.command],
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = await proc.stdout.text();
+    const errorOutput = await proc.stderr.text();
+    return output + errorOutput;
+  } catch (e) {
+    console.error(`handleBash: ${e}`)
+    return "error executing command";
+  }
+}
+
+
 
 main();
 
